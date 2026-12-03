@@ -1,7 +1,5 @@
 // إعدادات ربط الواجهة بجداول جوجل شيت
-// 1) انشر ملف apps-script/Code.gs كـ Web App من حساب جوجل بتاعك
-// 2) حط رابط النشر هنا مكان الرابط الفاضي، وحط نفس كلمة السر اللي في أول ملف Code.gs
 window.FLOOSY_CONFIG = {
-  API_URL: "",
-  API_TOKEN: ""
+  API_URL: "https://script.google.com/macros/s/AKfycbyZQyDA_PNlUOUGJ-blgeYskCqlrrUDHv9xZKRoatY5qLgUGoH4RIWK_kfEltxvQlMc/exec",
+  API_TOKEN: "1254JE54DS95CfUD"
 };
