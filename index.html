@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فلوسي — نسختي الشخصية</title>
+<script src="config.js"></script>
+<style>
+:root{--bg:#0f172a;--surface:#1e293b;--surface2:#273449;--text:#f1f5f9;--muted:#94a3b8;--border:#334155;--accent:#096bc4;--accent2:#f59e0b;--red:#ef4444;--green:#22c55e}
+html[data-theme="light"]{--bg:#f1f5f9;--surface:#ffffff;--surface2:#e2e8f0;--text:#0f172a;--muted:#64748b;--border:#cbd5e1}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+header .logo{font-size:22px;font-weight:800;color:var(--accent2)}
+header button, .btn{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 12px;cursor:pointer;font-size:14px}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.layout{display:flex;min-height:calc(100vh - 53px)}
+nav{width:210px;background:var(--surface);border-inline-end:1px solid var(--border);padding:12px 8px;flex-shrink:0}
+nav a{display:block;padding:10px 12px;border-radius:8px;color:var(--text);text-decoration:none;margin-bottom:4px;cursor:pointer}
+nav a.active{background:var(--accent);color:#fff}
+main{flex:1;padding:18px;max-width:1100px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:18px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px}
+.card .num{font-size:24px;font-weight:800;margin-top:6px}
+.card .lbl{color:var(--muted);font-size:13px}
+table{width:100%;border-collapse:collapse;background:var(--surface);border-radius:12px;overflow:hidden;margin-bottom:18px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:right;font-size:14px}
+th{background:var(--surface2)}
+h2{margin:4px 0 14px}
+h3{margin:18px 0 8px}
+.muted{color:var(--muted)}
+.banner{background:#7c2d12;color:#fff;padding:12px 14px;border-radius:10px;margin-bottom:16px;line-height:1.7}
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;width:min(480px,92vw)}
+dialog label{display:block;margin:10px 0 4px;font-size:13px;color:var(--muted)}
+dialog input,dialog select{width:100%;padding:9px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+.rowbtns{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+footer{padding:10px 16px;color:var(--muted);font-size:12px;border-top:1px solid var(--border)}
+@media(max-width:720px){nav{width:64px}nav a{font-size:0;text-align:center}nav a::first-letter{font-size:20px}main{padding:12px}}
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">🌸 فلوسي</span>
+  <span class="muted">نسختي الشخصية — مربوطة بجداول Google Sheets</span>
+  <span style="flex:1"></span>
+  <button id="themeBtn">الوضع الفاتح/الغامق</button>
+  <button id="reloadBtn">تحديث البيانات</button>
+</header>
+<div class="layout">
+  <nav id="sideNav"></nav>
+  <main id="main"></main>
+</div>
+<footer>فلوسي — البيانات مصدرها جداول Google Sheets في فولدر «فلوسي — نسختي الشخصية» · الإضافة من الواجهة بتتكتب في الجداول مباشرة</footer>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <h3 id="dlgTitle"></h3>
+    <div id="dlgFields"></div>
+    <div class="rowbtns" style="margin-top:16px">
+      <button type="submit" class="btn primary" id="dlgSave">حفظ في الجدول</button>
+      <button type="button" class="btn" id="dlgCancel">إلغاء</button>
+    </div>
+    <p class="muted" id="dlgMsg"></p>
+  </form>
+</dialog>
+
+<script>
+const CFG = window.FLOOSY_CONFIG || {};
+const SECTIONS = [
+  {id:'home',   name:'🏠 الرئيسية'},
+  {id:'khazna', name:'🏦 الخزنة'},
+  {id:'subs',   name:'🔁 اشتراكاتي'},
+  {id:'clients',name:'👥 العملاء والخدمات'},
+  {id:'recv',   name:'🧾 المستحقات والأقساط'},
+  {id:'budget', name:'💰 ميزانيتي'},
+  {id:'goals',  name:'🎯 أهدافي'},
+  {id:'settings',name:'⚙️ الإعدادات'}
+];
+let DATA = null, current = 'home';
+
+const fmt = n => (n===null||n===undefined||n===''||isNaN(Number(n))) ? '—' : Number(n).toLocaleString('ar-EG');
+const sum = (rows, key) => (rows||[]).reduce((a,r)=>a+(Number(r[key])||0),0);
+const esc = s => String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function nav(){
+  document.getElementById('sideNav').innerHTML = SECTIONS.map(s=>
+    `<a data-id="${s.id}" class="${current===s.id?'active':''}">${s.name}</a>`).join('');
+  document.querySelectorAll('#sideNav a').forEach(a=>a.onclick=()=>{current=a.dataset.id;render();});
+}
+function table(title, rows, cols){
+  if(!rows || !rows.length) return `<h3>${title}</h3><p class="muted">لسه مفيش بيانات.</p>`;
+  return `<h3>${title}</h3><table><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr>` +
+    rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(r[c[0]])}</td>`).join('')}</tr>`).join('') + `</table>`;
+}
+function cards(items){
+  return `<div class="cards">${items.map(i=>`<div class="card"><div class="lbl">${i[0]}</div><div class="num">${i[1]}</div></div>`).join('')}</div>`;
+}
+function addBtn(label, fn){ return `<div class="rowbtns"><button class="btn primary" onclick="${fn}">${label}</button></div>`; }
+
+function render(){
+  nav();
+  const m = document.getElementById('main');
+  if(!CFG.API_URL){
+    m.innerHTML = `<div class="banner">الواجهة جاهزة بس لسه مش مربوطة: انشر ملف <b>apps-script/Code.gs</b> كـ Web App من حساب جوجل بتاعك، وحط رابط النشر وكلمة السر في ملف <b>config.js</b> — بعدها الصفحة دي هتقرأ وتكتب في جداولك مباشرة.</div>` + homeHtml(true);
+    return;
+  }
+  if(!DATA){ m.innerHTML = '<p>بيحمّل بياناتك من الجداول…</p>'; load(); return; }
+  m.innerHTML = ({home:homeHtml, khazna:khaznaHtml, subs:subsHtml, clients:clientsHtml,
+    recv:recvHtml, budget:budgetHtml, goals:goalsHtml, settings:settingsHtml})[current]();
+}
+
+function homeHtml(preview){
+  if(preview || !DATA) return `<h2>فلوسك في لمحة</h2><p class="muted">بعد الربط هتظهر هنا أهم أرقامك من كل الأقسام: إجمالي الحسابات، الاشتراكات الشهرية، دفعات العملاء، باقي المستحقات، المصروف، والأهداف.</p>`;
+  return `<h2>فلوسك في لمحة</h2>` + cards([
+    ['إجمالي اللي في حساباتك', fmt(sum(DATA.accounts,'الرصيد الحالي'))],
+    ['اشتراكاتك الشهرية (بالجنيه)', fmt(sum(DATA.subs,'التكلفة الشهرية بالجنيه'))],
+    ['إجمالي دفعات العملاء', fmt(sum(DATA.payments,'المبلغ'))],
+    ['باقي المستحقات عليهم', fmt(sum(DATA.receivables,'الباقي'))],
+    ['إجمالي المصروف اليومي', fmt(sum(DATA.expenses,'المبلغ'))],
+    ['عدد الأهداف', fmt((DATA.goals||[]).length)]
+  ]) + table('آخر الحركات', (DATA.movements||[]).slice(-7).reverse(),
+    [['التاريخ','التاريخ'],['النوع','النوع'],['الوصف','الوصف'],['المبلغ','المبلغ']]);
+}
+function khaznaHtml(){
+  return `<h2>الخزنة</h2>` + cards([
+    ['إجمالي الأرصدة', fmt(sum(DATA.accounts,'الرصيد الحالي'))],
+    ['فلوس جاية', fmt(sum(DATA.incoming,'المبلغ'))],
+    ['فلوس عليك', fmt(sum(DATA.outgoing,'المبلغ'))]
+  ]) + addBtn('＋ ضيف حساب','openAccount()') + addBtn('＋ سجل حركة','openMovement()')
+    + table('الحسابات', DATA.accounts, [['ID','ID'],['اسم الحساب','اسم الحساب'],['النوع','النوع'],['الجيب','الجيب'],['العملة','العملة'],['الرصيد الحالي','الرصيد الحالي']])
+    + table('الحركات', DATA.movements, [['التاريخ','التاريخ'],['حساب ID','حساب'],['النوع','النوع'],['التصنيف','التصنيف'],['الوصف','الوصف'],['المبلغ','المبلغ']]);
+}
+function subsHtml(){
+  return `<h2>اشتراكاتي</h2>` + cards([
+    ['التكلفة الشهرية (بالجنيه)', fmt(sum(DATA.subs,'التكلفة الشهرية بالجنيه'))],
+    ['عدد الاشتراكات النشطة', fmt((DATA.subs||[]).filter(s=>String(s['الحالة']||'نشط')==='نشط').length)]
+  ]) + addBtn('＋ ضيف اشتراك','openSub()')
+    + table('الاشتراكات', DATA.subs, [['الاسم','الاسم'],['المبلغ','المبلغ'],['العملة','العملة'],['الدورة','الدورة'],['يوم التجديد','التجديد'],['التكلفة الشهرية بالجنيه','شهريًا بالجنيه'],['الحالة','الحالة']]);
+}
+function clientsHtml(){
+  return `<h2>العملاء والخدمات</h2>` + cards([
+    ['إجمالي المدفوع', fmt(sum(DATA.payments,'المبلغ'))],
+    ['عدد العملاء', fmt((DATA.clients||[]).length)]
+  ]) + addBtn('＋ ضيف عميل','openClient()') + addBtn('＋ سجل دفعة','openPayment()')
+    + table('العملاء', DATA.clients, [['ID','ID'],['الاسم','الاسم'],['الموبايل','الموبايل'],['الحالة','الحالة'],['إجمالي المدفوع','إجمالي المدفوع']])
+    + table('خدماتك', DATA.services, [['اسم الخدمة','الخدمة'],['السعر','السعر'],['الدورية','الدورية']])
+    + table('الدفعات', DATA.payments, [['عميل ID','عميل'],['التاريخ','التاريخ'],['الخدمة','الخدمة'],['المبلغ','المبلغ'],['وسيلة الدفع','الوسيلة']]);
+}
+function recvHtml(){
+  const need = (DATA.receivables||[]).filter(r=>Number(r['الباقي'])>0);
+  return `<h2>المستحقات والأقساط</h2>` + cards([
+    ['باقي المستحقات', fmt(sum(DATA.receivables,'الباقي'))],
+    ['باقي الأقساط', fmt(sum(DATA.installments,'الباقي'))],
+    ['محتاج متابعة', fmt(need.length)]
+  ]) + addBtn('＋ ضيف مستحق','openReceivable()')
+    + table('المستحقات', DATA.receivables, [['الطرف','الطرف'],['الوصف','الوصف'],['الإجمالي','الإجمالي'],['المدفوع','المدفوع'],['الباقي','الباقي'],['تاريخ الاستحقاق','الاستحقاق'],['الحالة','الحالة']])
+    + table('الأقساط', DATA.installments, [['مستحق ID','مستحق'],['رقم القسط','القسط'],['المبلغ','المبلغ'],['المدفوع','المدفوع'],['الباقي','الباقي'],['تاريخ الاستحقاق','الاستحقاق']]);
+}
+function budgetHtml(){
+  return `<h2>ميزانيتي</h2>` + cards([
+    ['مصروف يومي — الإجمالي', fmt(sum(DATA.expenses,'المبلغ'))],
+    ['استثمار في نفسي', fmt(sum(DATA.selfInvest,'المبلغ'))],
+    ['صدقة وزكاة', fmt(sum(DATA.charity,'المبلغ'))]
+  ]) + addBtn('＋ سجل مصروف','openExpense()')
+    + table('مصروف يومي', DATA.expenses, [['التاريخ','التاريخ'],['الفئة','الفئة'],['الوصف','الوصف'],['المبلغ','المبلغ']])
+    + table('صدقة وزكاة', DATA.charity, [['التاريخ','التاريخ'],['النوع','النوع'],['المبلغ','المبلغ']]);
+}
+function goalsHtml(){
+  return `<h2>أهدافي</h2>` + addBtn('＋ هدف جديد','openGoal()')
+    + table('الأهداف', DATA.goals, [['الهدف','الهدف'],['المبلغ المستهدف','المستهدف'],['المبلغ الحالي','الحالي'],['النسبة %','النسبة'],['التاريخ المستهدف','المستهدف بتاريخ'],['الحالة','الحالة']]);
+}
+function settingsHtml(){
+  return `<h2>الإعدادات — أسعار الصرف</h2><p class="muted">التعديل بيتم في ملف «99-الإعدادات» نفسه، وكل الجداول والواجهة بتقرأ منه.</p>`
+    + table('العملات', DATA.rates, [['العملة','العملة'],['الرمز','الرمز'],['السعر مقابل الجنيه','السعر مقابل الجنيه']]);
+}
+
+/* ---------- الربط ---------- */
+async function load(){
+  try{
+    const r = await fetch(`${CFG.API_URL}?action=bootstrap&token=${encodeURIComponent(CFG.API_TOKEN)}`);
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error||'error');
+    DATA = j.data; render();
+  }catch(e){
+    document.getElementById('main').innerHTML = `<div class="banner">مش قادر أوصل للجداول. اتأكد إن رابط الـ Web App في config.js صح وإن النشر شغال، وبعدين حدّث الصفحة.</div>`;
+  }
+}
+async function appendRow(file, tab, values){
+  const r = await fetch(CFG.API_URL, {method:'POST', headers:{'Content-Type':'text/plain'},
+    body: JSON.stringify({token:CFG.API_TOKEN, action:'append', file, tab, values})});
+  const j = await r.json(); if(!j.ok) throw new Error(j.error||'error');
+  await load();
+}
+const genId = p => p + '-' + Date.now().toString().slice(-6);
+const today = () => new Date().toISOString().slice(0,10);
+
+/* ---------- نماذج الإضافة ---------- */
+let dlgSubmit = null;
+function openDlg(title, fields, onSubmit){
+  document.getElementById('dlgTitle').textContent = title;
+  document.getElementById('dlgMsg').textContent = '';
+  document.getElementById('dlgFields').innerHTML = fields.map(f=>
+    `<label>${f.label}</label>` + (f.options
+      ? `<select id="f_${f.name}">${f.options.map(o=>`<option>${o}</option>`).join('')}</select>`
+      : `<input id="f_${f.name}" type="${f.type||'text'}" value="${f.value||''}">`)).join('');
+  dlgSubmit = () => { const v = {}; fields.forEach(f=>v[f.name]=document.getElementById('f_'+f.name).value); onSubmit(v); };
+  document.getElementById('dlg').showModal();
+}
+document.getElementById('dlgCancel').onclick = ()=>document.getElementById('dlg').close();
+document.getElementById('dlgForm').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const msg = document.getElementById('dlgMsg'); msg.textContent = 'بيحفظ في الجدول…';
+  try{ await dlgSubmit(); document.getElementById('dlg').close(); }
+  catch(err){ msg.textContent = 'الحفظ فشل — راجع الربط وحاول تاني.'; }
+});
+function openAccount(){ openDlg('ضيف حساب',[
+  {name:'name',label:'اسم الحساب'},{name:'type',label:'النوع',options:['بنك','محفظة','إنستاباي','كاش']},
+  {name:'pocket',label:'الجيب',options:['شركتي','البيت','الإي كومرس']},{name:'cur',label:'العملة',options:['EGP','USD','SAR','AED']},
+  {name:'open',label:'رصيد البداية',type:'number'}],
+  v=>appendRow('khazna','الحسابات',[genId('ACC'),v.name,v.type,v.pocket,v.cur,Number(v.open)])); }
+function openMovement(){ openDlg('سجل حركة',[
+  {name:'acc',label:'حساب ID (زي ACC-123456)'},{name:'type',label:'النوع',options:['دخل','مصروف شغل','سحبت لنفسي','تحويل']},
+  {name:'cat',label:'التصنيف'},{name:'desc',label:'الوصف'},
+  {name:'amt',label:'المبلغ (موجب للدخل — وسالب للمصروف)',type:'number'}],
+  v=>appendRow('khazna','الحركات',[genId('MOV'),today(),v.acc,v.type,v.cat,v.desc,Number(v.amt),'EGP',''])); }
+function openSub(){ openDlg('ضيف اشتراك',[
+  {name:'name',label:'الاسم'},{name:'cat',label:'الفئة'},{name:'amt',label:'المبلغ',type:'number'},
+  {name:'cur',label:'العملة',options:['EGP','USD','SAR','AED','EUR']},
+  {name:'cycle',label:'الدورة',options:['شهري','سنوي','كل 3 شهور','أسبوعي']},
+  {name:'day',label:'يوم التجديد',type:'number'}],
+  v=>appendRow('subs','الاشتراكات',[genId('SUB'),v.name,v.cat,Number(v.amt),v.cur,v.cycle,Number(v.day),'','','نشط',''])); }
+function openClient(){ openDlg('ضيف عميل',[
+  {name:'name',label:'الاسم'},{name:'contact',label:'جهة التواصل'},{name:'mob',label:'الموبايل'},{name:'wa',label:'واتساب'}],
+  v=>appendRow('clients','العملاء',[genId('CLI'),v.name,v.contact,v.mob,v.wa,'نشط'])); }
+function openPayment(){ openDlg('سجل دفعة',[
+  {name:'cid',label:'عميل ID (زي CLI-123456)'},{name:'svc',label:'الخدمة'},
+  {name:'amt',label:'المبلغ',type:'number'},{name:'method',label:'وسيلة الدفع',options:['كاش','فودافون كاش','إنستاباي','Orange Cash','تحويل بنكي']}],
+  v=>appendRow('clients','الدفعات',[v.cid,today(),v.svc,Number(v.amt),v.method,''])); }
+function openReceivable(){ openDlg('ضيف مستحق',[
+  {name:'party',label:'الطرف'},{name:'desc',label:'الوصف'},{name:'total',label:'الإجمالي',type:'number'},
+  {name:'due',label:'تاريخ الاستحقاق',type:'date'}],
+  v=>appendRow('recv','المستحقات',[genId('REC'),v.party,v.desc,Number(v.total),0,'',v.due,'نشط',''])); }
+function openExpense(){ openDlg('سجل مصروف',[
+  {name:'cat',label:'الفئة',options:['طلبات البيت','خضار وفاكهة','مستلزمات البيت','صيدلية','مصروف شخصي','طوارئ','صيانة','تاني']},
+  {name:'desc',label:'الوصف'},{name:'amt',label:'المبلغ',type:'number'}],
+  v=>appendRow('budget','مصروف يومي',[today(),v.cat,v.desc,Number(v.amt),'كاش',''])); }
+function openGoal(){ openDlg('هدف جديد',[
+  {name:'name',label:'الهدف'},{name:'target',label:'المبلغ المستهدف',type:'number'},
+  {name:'cur',label:'المبلغ الحالي',type:'number',value:'0'},{name:'date',label:'التاريخ المستهدف',type:'date'}],
+  v=>appendRow('goals','الأهداف',[genId('GOAL'),v.name,Number(v.target),Number(v.cur),'',v.date,'نشط',''])); }
+
+document.getElementById('reloadBtn').onclick = ()=>{ DATA=null; render(); };
+document.getElementById('themeBtn').onclick = ()=>{
+  const h = document.documentElement;
+  h.dataset.theme = h.dataset.theme==='light' ? '' : 'light';
+};
+render();
+</script>
+</body>
+</html>
